@@ -443,9 +443,7 @@ def fft_grad(
                 # np.interp holds the first/last valid value outside the data range
                 row[isnan] = np.interp(idx[isnan], idx[~isnan], row[~isnan])
                 nnan += isnan.sum()
-        logger.warning(
-            f"fft_grad: filled {nnan} NaN(s) by linear interpolation"
-        )
+        logger.warning(f"fft_grad: filled {nnan} NaN(s) by linear interpolation")
     N = signal.shape[-1]
     x = np.concatenate(
         (signal, signal[..., ::-1]), axis=-1
