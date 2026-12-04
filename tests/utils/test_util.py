@@ -204,6 +204,35 @@ def test_agg_fast_to_slow():
     assert np.all(xm == np.array([9.0, 19.0]))
 
 
+def test_agg_fast_to_slow_grad():
+    """Piecewise linear signal, one slope per section, overlapping chunks, NaNs.
+
+    NaNs are skipped per chunk; chunks with < 2 finite samples give NaN.
+    """
+    slopes = np.array([2.0, -1.0, 0.5])  # per sample
+    n = 16  # samples per section
+    x = np.concatenate(
+        [np.linspace(10.0 * i, 10.0 * i + s * (n - 1), n) for i, s in enumerate(slopes)]
+    )
+    section_number = np.repeat(np.arange(1, len(slopes) + 1), n)
+    x[[3, 5, 18, 26]] = np.nan  # sections 1 and 2: scattered gaps
+    x[2 * n : 3 * n - 1] = np.nan  # section 3: only its last sample is finite
+    x2 = np.stack((x, -3 * x))  # leading dimension
+    # chunks of 8 with overlap 4: 3 chunks per section, none crossing a section
+    g = agg_fast_to_slow(
+        x2,
+        section_number_or_data_len=section_number,
+        chunk_length=8,
+        chunk_overlap=4,
+        agg_method="grad",
+    )
+    assert g.shape == (2, 9)
+    expected = np.repeat(slopes, 3)
+    expected[6:] = np.nan  # section 3: < 2 finite samples in every chunk
+    np.testing.assert_allclose(g[0], expected)
+    np.testing.assert_allclose(g[1], -3 * expected)
+
+
 def test_average_waveno_spectra_constant_speed():
     """With identical wavenumbers at each time, binning equals a plain time mean."""
     rng = np.random.default_rng(0)

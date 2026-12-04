@@ -1,4 +1,5 @@
 import json
+import warnings
 from functools import wraps
 from typing import cast, Literal
 import numpy as np
@@ -274,7 +275,7 @@ def agg_fast_to_slow(
     section_number_or_data_len: Int[ndarray, "num_data"] | int | None = None,
     chunk_length: int | None = None,
     chunk_overlap: int | None = None,
-    agg_method: Literal["take_first", "take_mid", "take_last"] | str = "mean",
+    agg_method: Literal["take_first", "take_mid", "take_last", "grad"] | str = "mean",
     reshape_index: Int[ndarray, "diss_chunk fft_chunk"] | None = None,
 ) -> Shaped[ndarray, "*any time_slow"]:
     """
@@ -289,6 +290,7 @@ def agg_fast_to_slow(
         "take_first": use first value of every chunk
         "take_mid": use midpoint value of every chunk
         "take_last": use last value of every chunk
+        "grad": slope of a linear least-squares fit against sample index, NaN ignored
         any other: use numpy function (e.g., "mean", "max", ... )
 
     `agg_method` can be anything that is an attribute of a numpy array, e.g. `mean`,
@@ -310,7 +312,20 @@ def agg_fast_to_slow(
         case "take_last":
             return x[..., ii[:, -1]]
         case "grad":
-            raise NotImplementedError("Cannot calculate gradients yet")
+            # cannot use np.polyfit because it does not handle NaN
+            xi = x[..., ii].astype(float)
+            valid = np.isfinite(xi)
+            t = np.where(valid, np.arange(ii.shape[1], dtype=float), np.nan)
+            with (
+                warnings.catch_warnings(),
+                np.errstate(invalid="ignore", divide="ignore"),
+            ):
+                warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN bins
+                dt = t - np.nanmean(t, axis=-1, keepdims=True)
+                dy = xi - np.nanmean(xi, axis=-1, keepdims=True)
+                slope = np.nansum(dt * dy, axis=-1) / np.nansum(dt**2, axis=-1)
+            # fewer than 2 valid points: slope undefined
+            return np.where(valid.sum(axis=-1) >= 2, slope, np.nan)
 
     # no other method fit the bill, so look in numpy:
     xi: Shaped[ndarray, "*any time_slow chunk_length"] = x[..., ii]
