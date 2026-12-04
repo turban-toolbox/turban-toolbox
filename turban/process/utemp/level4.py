@@ -91,7 +91,7 @@ def temperature_dissipation(
     chi = integrate_chi(waveno, psi_k_gradt, psi_noise, waveno_upper, moldiff)
 
     # first pass coarse search for kbatch
-    kb_est1, coarse_range = kbat_mle_coarse(
+    kb_est1, search_halfwidth = kbat_mle_coarse(
         chi,
         waveno,
         psi_k_gradt,
@@ -159,7 +159,7 @@ def temperature_dissipation(
         waveno,
         psi_k_gradt,
         kb_est1,
-        coarse_range,
+        search_halfwidth,
         chi,
         psi_noise,
         klo,
@@ -171,11 +171,8 @@ def temperature_dissipation(
     )
 
     eps = eps_from_kbatch(kbatch, molvisc, moldiff)
-    eps_lower = eps_from_kbatch(
-        np.maximum(kbatch - kbatch_ci, 0.0), molvisc, moldiff
-    )
+    eps_lower = eps_from_kbatch(np.maximum(kbatch - kbatch_ci, 0.0), molvisc, moldiff)
     eps_upper = eps_from_kbatch(kbatch + kbatch_ci, molvisc, moldiff)
-
 
     out = (
         chi,
@@ -221,9 +218,10 @@ def kbat_mle_fine(
     psi_k_gradt : ndarray, shape (n_temp, time_slow, waveno)
         Observed temperature gradient spectra in K2 m-2 cpm-1.
     kbatch_estimates : ndarray, shape (n_temp, time_slow)
-        Rough estimate of the Batchelor wavenumber in cpm (``kbatch_mle``).
+        Rough estimate of the Batchelor wavenumber in cpm (``kbat_mle_coarse``).
     search_halfwidth : ndarray, shape (n_temp, time_slow)
-        Half width of the fine search in cpm (``kbatch_mle``).
+        Half width of the fine search in ln(k_B) (``kbat_mle_coarse``). The fine
+        search spans ``kbatch_estimates * exp(+-search_halfwidth)`` linearly.
     chi : ndarray, shape (n_temp, time_slow)
         Temperature variance dissipation corrected for unresolved variance [K2 s-1].
     psi_noise : ndarray, shape (n_temp, time_slow, waveno)
@@ -264,8 +262,8 @@ def kbat_mle_fine(
     fit_mask = _waveno_mask(waveno, waveno_lower, waveno_upper)
 
     # 1. fine search
-    k_lo = np.maximum(0.0, kbatch_estimates - search_halfwidth)
-    k_hi = kbatch_estimates + search_halfwidth
+    k_lo = kbatch_estimates * np.exp(-search_halfwidth)
+    k_hi = kbatch_estimates * np.exp(search_halfwidth)
     k_trial: Float[ndarray, "kbatch n_temp time_slow"] = np.linspace(
         k_lo, k_hi, _N_TRIAL_FINE
     )
@@ -286,8 +284,6 @@ def kbat_mle_fine(
     likelihood = np.max(cost, axis=0)
 
     # polynomial refinement for numerical conditioning
-    # TODO LATER fails for small k_B if the fine search window is wide compared to the
-    # width of the likelihood peak (see kbatch_mle)
     dk = (k_hi - k_lo) / (_N_TRIAL_FINE - 1)
     k_mid = np.take_along_axis(k_trial, idx_max[newaxis], axis=0)[0]
     offset = np.arange(-_POLYFIT_HALFWIDTH, _POLYFIT_HALFWIDTH + 1)
@@ -380,10 +376,10 @@ def kbat_mle_coarse(
 ]:
     """Rough maximum likelihood search for the Batchelor wavenumber.
 
-    Evaluates the cost function C11 at ``n_trial`` trial values between
-    ``3 max(waveno) / 600`` and ``3 max(waveno)`` and takes the maximum. The half
-    width of the subsequent fine search is estimated from the curvature of C11 at
-    its maximum (lines 217-227 in ``MLE_Fit_Kb.m``).
+    Evaluates the cost function C11 at ``n_trial`` log-spaced trial values between
+    ``waveno_upper / 200`` and ``3 waveno_upper``. The half
+    width of the subsequent fine search is estimated from the curvature of C11 in
+    ln(k_B) at its maximum, but at least one grid step.
 
     Parameters
     ----------
@@ -413,20 +409,18 @@ def kbat_mle_coarse(
     kbatch_estimates : ndarray, shape (n_temp, time_slow)
         Rough estimate of the Batchelor wavenumber in cpm.
     search_halfwidth : ndarray, shape (n_temp, time_slow)
-        Half width of the fine search in cpm.
+        Half width of the fine search in ln(k_B).
     """
-    # TODO LATER this global grid is coarse for small k_B (step ~26 cpm at
-    # max(waveno) ~ 850 cpm): with synthetic spectra, k_B = 30 cpm is not recovered by
-    # the fine search/polynomial fit, while 150 and 400 cpm are. MLE_Fit_Kb.m uses a
-    # a different grid over [max(k_fit) / 200, 3 max(k_fit)] for each chunk instead.
-    # however, I am unsure how performance is affected by that. in principle we want to vectorize everything
-    kmax = 3.0 * np.nanmax(waveno)
-    kmin = kmax / 600.0
-    k_test: Float[ndarray, "kbatch"] = np.linspace(kmin, kmax, n_trial)
-    step = k_test[1] - k_test[0]
+    # per-chunk range as in MLE_Fit_Kb.m (lines 174-176), but log-spaced so that the
+    # relative resolution (and hence the fine search window) is independent of k_B
+    log_kmin = np.log(waveno_upper / 200.0)
+    log_step = np.log(600.0) / (n_trial - 1)
+    k_test: Float[ndarray, "kbatch n_temp time_slow"] = np.exp(
+        log_kmin + log_step * np.arange(n_trial)[:, newaxis, newaxis]
+    )
 
     cost: Float[ndarray, "kbatch n_temp time_slow"] = get_kbatch_costfunc(
-        k_test[:, newaxis, newaxis],
+        k_test,
         chi,
         waveno,
         psi_k,
@@ -437,18 +431,21 @@ def kbat_mle_coarse(
         q,
         dof,
     )
+    cost[0] = -np.inf  # the lowest trial value gives odd results (line 196)
     idx: Int[ndarray, "n_temp time_slow"] = np.argmax(cost, axis=0)
-    kbatch_estimates = k_test[idx]
+    kbatch_estimates = np.take_along_axis(k_test, idx[newaxis], axis=0)[0]
 
-    # curvature of the cost function at its maximum
+    # curvature of the cost function at its maximum, in log k
     def cost_at(i):
         return np.take_along_axis(cost, np.clip(i, 0, n_trial - 1)[newaxis], axis=0)[0]
 
     with np.errstate(divide="ignore", invalid="ignore"):
-        delta_k = (2 * step) / np.sqrt(
+        delta_log_k = (2 * log_step) / np.sqrt(
             2 * cost_at(idx) - cost_at(idx - 1) - cost_at(idx + 1)
         )
-    search_halfwidth = np.where(np.isfinite(delta_k), np.maximum(delta_k, step), step)
+    search_halfwidth = np.where(
+        np.isfinite(delta_log_k), np.maximum(delta_log_k, log_step), log_step
+    )
     return kbatch_estimates, search_halfwidth
 
 
