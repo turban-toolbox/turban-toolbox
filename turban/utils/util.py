@@ -781,7 +781,7 @@ def boolarr_to_sections(bools: Bool[ndarray, "time"]) -> list[list[int]]:
 
 
 def define_sections(
-    *data_and_bounds: tuple[Float[ndarray, "*any"], float, float],
+    *data_and_bounds: tuple[Float[ndarray, "*any"], float | None, float | None],
     segment_min_len: int = 0,
     trim: int = 0,
 ) -> Int[ndarray, "*any"]:
