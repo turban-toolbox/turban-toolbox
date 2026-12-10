@@ -1,6 +1,15 @@
-import xarray as xr
+from typing import Literal, Optional
 
-from turban.process.generic.config import NONE_FOR_NETCDF, SegmentConfig
+import pytest
+from netCDF4 import Dataset
+import xarray as xr
+from pydantic import BaseModel
+
+from turban.process.generic.config import (
+    NONE_FOR_NETCDF,
+    SegmentConfig,
+    _nested_model,
+)
 
 
 class MockConfig(SegmentConfig):
@@ -32,3 +41,55 @@ def test_netcdf_roundtrip(tmp_path):
         cfg_read = MockConfig.from_xarray(ds_read)
     assert cfg_read.optional_arg is None
     assert cfg_read == cfg
+
+class _Inner(BaseModel):
+    a: int
+    b: str
+
+
+class MockConfigNested(SegmentConfig):
+    """SegmentConfig with a required (bare) and an optional nested model."""
+
+    inner: _Inner
+    inner_optional: _Inner | None = None
+
+
+@pytest.mark.parametrize(
+    "annotation, expected",
+    [
+        (_Inner, _Inner),  # bare model
+        (_Inner | None, _Inner),  # PEP 604 union (types.UnionType)
+        (None | _Inner, _Inner),  # order within union does not matter
+        (Optional[_Inner], _Inner),  # typing.Union
+        (float, None),  # plain type
+        (float | None, None),  # union without model
+        (Literal["a", "b"], None),  # non-class annotation
+        (None, None),
+    ],
+)
+def test_nested_model(annotation, expected):
+    assert _nested_model(annotation) is expected
+
+
+def test_netcdf_roundtrip_nested(tmp_path):
+    """Nested models are stored as JSON strings and parsed back upon loading."""
+    cfg = MockConfigNested(
+        sampfreq=512.0,
+        segment_length=1024,
+        segment_overlap=512,
+        chunk_length=4096,
+        chunk_overlap=2048,
+        inner=_Inner(a=1, b="x"),
+    )
+    ds = xr.Dataset()
+    cfg.add_to_xarray(ds)
+    assert isinstance(ds.attrs["inner"], str)
+    assert ds.attrs["inner_optional"] == NONE_FOR_NETCDF
+    fpath = tmp_path / "config.nc"
+    ds.to_netcdf(fpath)
+    with xr.open_dataset(fpath) as ds_read:
+        cfg_read = MockConfigNested.from_xarray(ds_read)
+    assert cfg_read == cfg
+    assert isinstance(cfg_read.inner, _Inner)
+
+
