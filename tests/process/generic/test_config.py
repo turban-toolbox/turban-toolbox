@@ -42,6 +42,7 @@ def test_netcdf_roundtrip(tmp_path):
     assert cfg_read.optional_arg is None
     assert cfg_read == cfg
 
+
 class _Inner(BaseModel):
     a: int
     b: str
@@ -93,3 +94,13 @@ def test_netcdf_roundtrip_nested(tmp_path):
     assert isinstance(cfg_read.inner, _Inner)
 
 
+def test_number_fft_windows_per_chunk():
+    segment_length, segment_overlap, chunk_length, expected = (1024, 512, 4096, 7)
+    cfg = SegmentConfig(
+        sampfreq=512.0,
+        segment_length=segment_length,
+        segment_overlap=segment_overlap,
+        chunk_length=chunk_length,
+        chunk_overlap=0,
+    )
+    assert cfg.number_fft_windows_per_chunk == expected
