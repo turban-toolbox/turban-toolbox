@@ -191,6 +191,7 @@ cfg = UTempConfig(
     chunk_length=4 * 2048,
     chunk_overlap=1024,
     waveno_limit_upper=500.0,
+    fp07_response="nash99",  # required, see the microtemperature docs
 )
 level1 = mrd_to_level1(mss_utemp_mrd_fpath, "utemp", cfg, mss_cfg)
 p = UTempProcessing(level1)  # p.level4 contains chi and eps

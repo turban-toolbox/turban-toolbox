@@ -36,8 +36,9 @@ def _run(waveno, psi, psi_noise, model, q):
 
 
 @pytest.mark.parametrize("model,q", [("batchelor", 3.7), ("kraichnan", 5.26)])
-def test_temperature_dissipation_synthetic(model, q):
-    kbatch, chi = 150.0, 1e-8
+@pytest.mark.parametrize("kbatch", [10.0, 30.0, 150.0, 400.0])
+def test_temperature_dissipation_synthetic(model, q, kbatch):
+    chi = 1e-8
     waveno, psi, psi_noise = _synthetic(model, q, kbatch, chi, 1e-7)
     chi_est, eps, eps_lower, eps_upper, kb, kb_ci, *_ = _run(
         waveno, psi, psi_noise, model, q

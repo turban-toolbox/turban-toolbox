@@ -13,6 +13,7 @@ from turban.utils.util import (
     diss_chunk_wise_reshape_index,
     get_chunking_index,
     boolarr_to_sections,
+    average_waveno_spectra,
 )
 
 
@@ -61,6 +62,41 @@ def test_fft_grad():
     x = np.arange(1000, dtype=float)
     y = fft_grad(x, 0.1)
     assert 9 < np.mean(y) < 11
+
+
+def test_fft_grad_nd_matches_rowwise():
+    """Each row of an N-d input is differentiated along the last axis on its own,
+    i.e. exactly as if it were passed as 1-d. Rows differ and are not periodic, so
+    mirroring along the wrong axis changes the result."""
+    dt = 0.01
+    t = np.arange(500) * dt
+    x = np.stack([np.sin(2 * np.pi * 1.3 * t), t**2, np.exp(-t)])  # (3, time)
+    x3 = np.stack([x, 2 * x[::-1]])  # (2, 3, time)
+
+    for xn in (x, x3):
+        y = fft_grad(xn, dt)
+        assert y.shape == xn.shape
+        rows = xn.reshape(-1, xn.shape[-1])
+        y_rowwise = np.stack([fft_grad(row, dt) for row in rows])
+        np.testing.assert_allclose(y.reshape(rows.shape), y_rowwise, atol=1e-10)
+
+
+def test_fft_grad_ensure_not_nan():
+    dt = 0.01
+    t = np.arange(1000) * dt
+    x = np.stack([np.sin(2 * np.pi * 1.3 * t), np.cos(2 * np.pi * 0.7 * t)])
+    xnan = x.copy()
+    xnan[0, [0, 1, 400, 401, -1]] = np.nan
+    xnan_orig = xnan.copy()
+
+    assert np.isnan(fft_grad(xnan, dt)[0]).all()  # default: NaN spreads along row
+    y = fft_grad(xnan, dt, ensure_not_nan=True)
+    np.testing.assert_array_equal(xnan, xnan_orig)  # input not modified
+    assert not np.isnan(y).any()
+    # row without NaNs unaffected, other row close to NaN-free result away from gaps
+    y_ref = fft_grad(x, dt)
+    np.testing.assert_allclose(y[1], y_ref[1], atol=1e-10)
+    np.testing.assert_allclose(y[0, 500:900], y_ref[0, 500:900], atol=1e-2)
 
 
 def test_reshape():
@@ -166,3 +202,65 @@ def test_agg_fast_to_slow():
         agg_method="max",
     )
     assert np.all(xm == np.array([9.0, 19.0]))
+
+
+def test_agg_fast_to_slow_grad():
+    """Piecewise linear signal, one slope per section, overlapping chunks, NaNs.
+
+    NaNs are skipped per chunk; chunks with < 2 finite samples give NaN.
+    """
+    slopes = np.array([2.0, -1.0, 0.5])  # per sample
+    n = 16  # samples per section
+    x = np.concatenate(
+        [np.linspace(10.0 * i, 10.0 * i + s * (n - 1), n) for i, s in enumerate(slopes)]
+    )
+    section_number = np.repeat(np.arange(1, len(slopes) + 1), n)
+    x[[3, 5, 18, 26]] = np.nan  # sections 1 and 2: scattered gaps
+    x[2 * n : 3 * n - 1] = np.nan  # section 3: only its last sample is finite
+    x2 = np.stack((x, -3 * x))  # leading dimension
+    # chunks of 8 with overlap 4: 3 chunks per section, none crossing a section
+    g = agg_fast_to_slow(
+        x2,
+        section_number_or_data_len=section_number,
+        chunk_length=8,
+        chunk_overlap=4,
+        agg_method="grad",
+    )
+    assert g.shape == (2, 9)
+    expected = np.repeat(slopes, 3)
+    expected[6:] = np.nan  # section 3: < 2 finite samples in every chunk
+    np.testing.assert_allclose(g[0], expected)
+    np.testing.assert_allclose(g[1], -3 * expected)
+
+
+def test_average_waveno_spectra_constant_speed():
+    """With identical wavenumbers at each time, binning equals a plain time mean."""
+    rng = np.random.default_rng(0)
+    psi = rng.random((2, 5, 8))  # nshear time nfreq
+    waveno = np.tile(np.arange(8.0), (5, 1))
+    bins = np.arange(9.0) - 0.5
+    psi_mean, waveno_mean = average_waveno_spectra(psi, waveno, bins=bins)
+    np.testing.assert_allclose(psi_mean, psi.mean(axis=1))
+    np.testing.assert_allclose(waveno_mean, np.arange(8.0))
+
+
+def test_average_waveno_spectra_varying_speed():
+    """Spectra that are a function of only waveno stay unchanged; NaNs ignored."""
+    freq = np.arange(1.0, 33.0)
+    senspeed = np.array([0.5, 0.6, 0.8, 1.0])
+    waveno = freq[np.newaxis, :] / senspeed[:, np.newaxis]
+    psi = np.full((3, *waveno.shape), 2.0)
+    psi[0, 0, 0] = np.nan
+    psi_mean, waveno_mean = average_waveno_spectra(psi, waveno)
+    assert psi_mean.shape == (3, len(freq))  # default: as many bins as nfreq
+    assert waveno_mean.shape == (len(freq),)
+    finite = np.isfinite(psi_mean)
+    assert finite.sum() > 0.8 * psi_mean.size
+    np.testing.assert_allclose(psi_mean[finite], 2.0)
+
+
+def test_average_waveno_spectra_bad_bins():
+    with pytest.raises(ValueError):
+        average_waveno_spectra(
+            np.ones((2, 3)), np.ones((2, 3)), bins=np.array([1.0, 0.0])
+        )

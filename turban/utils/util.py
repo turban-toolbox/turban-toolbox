@@ -1,4 +1,5 @@
 import json
+import warnings
 from functools import wraps
 from typing import cast, Literal
 import numpy as np
@@ -8,6 +9,10 @@ from scipy.fftpack import fft, ifft, fftfreq
 from jaxtyping import Float, Int, Num, Bool, Shaped
 from netCDF4 import Dataset
 import xarray as xr
+
+from turban.utils.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 def kolmogorov_length(
@@ -29,6 +34,111 @@ def kolmogorov_length(
         Kolmogorov length scale in m.
     """
     return (molvisc**3 / eps) ** 0.25
+
+
+def average_waveno_spectra(
+    psi: Float[ndarray, "*any time nfreq"],
+    waveno: Float[ndarray, "time nfreq"],
+    bins: Float[ndarray, "nedge"] | None = None,
+) -> tuple[Float[ndarray, "*any nbin"], Float[ndarray, "nbin"]]:
+    """Average wavenumber spectra over time by binning in wavenumber space.
+
+    Each time step has its own wavenumber axis (``waveno = freq / senspeed``),
+    so averaging along ``time`` at a fixed frequency index would mix different
+    wavenumbers. Instead, all spectral values are sorted into common wavenumber
+    bins and averaged per bin. Non-finite values are ignored.
+
+    Parameters
+    ----------
+    psi : Float[ndarray, "*any time nfreq"]
+        Wavenumber spectra.
+    waveno : Float[ndarray, "time nfreq"]
+        Wavenumber of each spectral value in ``psi``.
+    bins : Float[ndarray, "nedge"], optional
+        Monotonically increasing wavenumber bin edges. If None, ``nfreq`` equally
+        spaced bins spanning the finite range of ``waveno`` are used.
+
+    Returns
+    -------
+    psi_mean : Float[ndarray, "*any nbin"]
+        Bin-averaged spectra; NaN for empty bins.
+    waveno_mean : Float[ndarray, "nbin"]
+        Bin centers.
+    """
+    *lead, ntime, nfreq = psi.shape
+    if bins is None:
+        bins = np.linspace(np.nanmin(waveno), np.nanmax(waveno), nfreq + 1)
+    bins = cast(Float[ndarray, "nedge"], bins)
+    if np.any(np.diff(bins) <= 0):
+        raise ValueError("bins must be monotonically increasing")
+    nbin = len(bins) - 1
+
+    w = waveno.ravel()
+    p = psi.reshape(-1, ntime * nfreq)
+
+    idx = np.searchsorted(bins, w, side="right") - 1
+    idx[w == bins[-1]] = nbin - 1  # include the right edge in the last bin
+    valid = np.isfinite(w) & (idx >= 0) & (idx < nbin)
+    p, idx = p[:, valid], idx[valid]
+
+    good = np.isfinite(p)
+    sums = np.zeros((p.shape[0], nbin))
+    counts = np.zeros((p.shape[0], nbin))
+    np.add.at(sums, (slice(None), idx), np.where(good, p, 0.0))
+    np.add.at(counts, (slice(None), idx), good)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        psi_mean = np.where(counts > 0, sums / counts, np.nan)
+
+    return psi_mean.reshape(*lead, nbin), 0.5 * (bins[1:] + bins[:-1])
+
+
+def time_mean_waveno_xarray(ds: xr.Dataset, **kwargs) -> xr.Dataset:
+    """Average a dataset over time, bin-averaging spectra in wavenumber space.
+
+    xarray wrapper around `average_waveno_spectra` for Level 3 datasets as
+    produced by the ``api.py`` modules. Variables of dimension
+    ``nfreq`` only (e.g. ``freq``) are broadcast along ``time``, bin-averaged and
+    stored as ``<name>_mean``, replacing the original. Other variables on
+    ``time`` are averaged plainly.
+
+    Parameters
+    ----------
+    ds : xr.Dataset
+        Level 3 dataset with a 2-D coordinate ``waveno(time, nfreq)``.
+    **kwargs
+        Forwarded to `average_waveno_spectra` (e.g. ``bins``).
+
+    Returns
+    -------
+    xr.Dataset
+        Dataset averaged over ``time`` with a 1-D ``waveno(nfreq)`` coordinate.
+    """
+    waveno = ds["waveno"]
+    k = waveno.values
+    binned = [v for v in ds.variables if "nfreq" in ds[v].dims and v != "waveno"]
+    out = ds.drop_vars([*binned, "waveno"]).mean("time")
+
+    waveno_mean = None
+    for v in binned:
+        da = ds[v]
+        arr = da.values
+        if "time" in da.dims:
+            name = v
+        else:
+            name = f"{v}_mean"
+            arr = np.broadcast_to(
+                arr[..., newaxis, :], (*arr.shape[:-1], len(k), arr.shape[-1])
+            )
+        arr_mean, waveno_mean = average_waveno_spectra(arr, k, **kwargs)
+        dims = tuple(d for d in da.dims if d != "time")
+        new = xr.DataArray(arr_mean, dims=dims, attrs=da.attrs)
+        if v in ds.coords:
+            out = out.assign_coords({name: new})
+        else:
+            out[name] = new
+    if waveno_mean is not None:
+        out = out.assign_coords(waveno=("nfreq", waveno_mean, waveno.attrs))
+    return out
 
 
 def ensure_reshape_index(func):
@@ -165,7 +275,7 @@ def agg_fast_to_slow(
     section_number_or_data_len: Int[ndarray, "num_data"] | int | None = None,
     chunk_length: int | None = None,
     chunk_overlap: int | None = None,
-    agg_method: Literal["take_first", "take_mid", "take_last"] | str = "mean",
+    agg_method: Literal["take_first", "take_mid", "take_last", "grad"] | str = "mean",
     reshape_index: Int[ndarray, "diss_chunk fft_chunk"] | None = None,
 ) -> Shaped[ndarray, "*any time_slow"]:
     """
@@ -180,6 +290,7 @@ def agg_fast_to_slow(
         "take_first": use first value of every chunk
         "take_mid": use midpoint value of every chunk
         "take_last": use last value of every chunk
+        "grad": slope of a linear least-squares fit against sample index, NaN ignored
         any other: use numpy function (e.g., "mean", "max", ... )
 
     `agg_method` can be anything that is an attribute of a numpy array, e.g. `mean`,
@@ -201,7 +312,20 @@ def agg_fast_to_slow(
         case "take_last":
             return x[..., ii[:, -1]]
         case "grad":
-            raise NotImplementedError("Cannot calculate gradients yet")
+            # cannot use np.polyfit because it does not handle NaN
+            xi = x[..., ii].astype(float)
+            valid = np.isfinite(xi)
+            t = np.where(valid, np.arange(ii.shape[1], dtype=float), np.nan)
+            with (
+                warnings.catch_warnings(),
+                np.errstate(invalid="ignore", divide="ignore"),
+            ):
+                warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN bins
+                dt = t - np.nanmean(t, axis=-1, keepdims=True)
+                dy = xi - np.nanmean(xi, axis=-1, keepdims=True)
+                slope = np.nansum(dt * dy, axis=-1) / np.nansum(dt**2, axis=-1)
+            # fewer than 2 valid points: slope undefined
+            return np.where(valid.sum(axis=-1) >= 2, slope, np.nan)
 
     # no other method fit the bill, so look in numpy:
     xi: Shaped[ndarray, "*any time_slow chunk_length"] = x[..., ii]
@@ -302,6 +426,7 @@ def split_data(
 def fft_grad(
     signal: Float[ndarray, "... time"],
     dt: float,
+    ensure_not_nan: bool = False,
 ) -> Float[ndarray, "... time"]:
     """Compute gradient via FFT along last axis.
 
@@ -311,15 +436,32 @@ def fft_grad(
         Input signal.
     dt : float
         Time step in seconds.
+    ensure_not_nan : bool, optional
+        If True, NaNs in ``signal`` are filled before the FFT (which would
+        otherwise turn the whole output NaN), by linear interpolation along the
+        last axis and nearest-neighbour extrapolation at the ends. ``signal``
+        itself is not modified. Default is False.
 
     Returns
     -------
     Float[ndarray, "... time"]
         Gradient computed via FFT.
     """
+    if ensure_not_nan and np.isnan(signal).any():
+        signal = np.array(signal, dtype=float)  # copy, leave input untouched
+        rows = signal.reshape(-1, signal.shape[-1])  # view into the copy
+        idx = np.arange(signal.shape[-1])
+        nnan = 0
+        for row in rows:
+            isnan = np.isnan(row)
+            if isnan.any() and not isnan.all():
+                # np.interp holds the first/last valid value outside the data range
+                row[isnan] = np.interp(idx[isnan], idx[~isnan], row[~isnan])
+                nnan += isnan.sum()
+        logger.warning(f"fft_grad: filled {nnan} NaN(s) by linear interpolation")
     N = signal.shape[-1]
     x = np.concatenate(
-        (signal, signal[::-1]), axis=-1
+        (signal, signal[..., ::-1]), axis=-1
     )  # make periodic to avoid spectral leakage
     f = fftfreq(2 * N, dt)
     f_broadcast = atleast_nd_last(f, x.shape)
@@ -639,7 +781,7 @@ def boolarr_to_sections(bools: Bool[ndarray, "time"]) -> list[list[int]]:
 
 
 def define_sections(
-    *data_and_bounds: tuple[Float[ndarray, "*any"], float, float],
+    *data_and_bounds: tuple[Float[ndarray, "*any"], float | None, float | None],
     segment_min_len: int = 0,
     trim: int = 0,
 ) -> Int[ndarray, "*any"]:
