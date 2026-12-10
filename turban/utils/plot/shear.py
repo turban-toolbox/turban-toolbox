@@ -238,7 +238,9 @@ def plot_level1(*data: Any, subset: SubsetSpec | None = None):
         ds.isel(nshear=i).shear.plot(ax=ax, x="time")
     ax.set_ylabel("Shear")
     ax.set_xlabel("")
-    ax.legend([f"Shear {i+1:1d}" for i in ds["nshear"]])
+    ax.legend([f"Shear {i+1:1d}" for i in ds["nshear"]],
+              loc="upper center", bbox_to_anchor=(0.5, -0.15),
+              ncol=len(ds["nshear"]), frameon=False)
 
     # Panel 2: Senspeed
     ax = axs[1]
