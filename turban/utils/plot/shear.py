@@ -308,7 +308,7 @@ def plot_level2(*data: Any, subset: SubsetSpec | None = None):
         ds["num_despike_iter"].isel(nshear=i).where(valid_section).plot(
             ax=ax, x="time", color="k", linewidth=1
         )
-        ax.set_xlabel("Time")
+        ax.set_xlabel("time")
         ax.set_title(f"Shear {i+1:1d}")
 
     for ax in axs:
@@ -407,7 +407,7 @@ def plot_level3(*data: Any, subset: SubsetSpec | None = None, average=False):
         ax.grid(True, alpha=0.3)
 
     if not average:
-        ts_axes[-1].set_xlabel("Time")
+        ts_axes[-1].set_xlabel("time")
         plot_section_numbers(ts_axes, ds3.time.values, ds3.section_number.values)
 
     axs = [*spectra_axes, *ts_axes]
