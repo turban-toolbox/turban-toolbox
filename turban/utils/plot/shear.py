@@ -246,7 +246,7 @@ def plot_level1(*data: Any, subset: SubsetSpec | None = None):
     ax = axs[1]
     ds["senspeed"].plot(ax=ax, x="time", color="k", linewidth=1)
     ax.set_ylabel("Senspeed")
-    ax.set_xlabel("Time")
+    ax.set_xlabel("time")
 
     # Remaining panels
     for ax, dvar in zip(axs[2:], data_vars):
