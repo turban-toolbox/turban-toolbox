@@ -91,7 +91,7 @@ configuration, which is accessible through the LoggerManager.
 
 Typical use of a logger is to inject feedback information in the code,
 for example
-```python continuation
+```{.python continuation}
 logger.debug("This is a debug message.")
 logger.info(f"3 files have been read...")
 logger.warning("This is a warning")

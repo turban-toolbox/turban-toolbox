@@ -91,7 +91,7 @@ ds_level3 = p.level3.to_xarray()
 
 We can now automagically plot the entire pipeline or any parts of it:
 
-```python continuation
+```{.python continuation}
 from turban import plot
 # _ = plot(p.level2)  # would also work
 # _ = plot(p.level3.to_xarray())  # would also work
@@ -108,7 +108,7 @@ When the .MRD file is not as well curated or for any other reason, we can load f
 `MssDeviceConfig` is a pydantic model, so a configuration read with `from_mrd` round-trips
 through a python dict or JSON without loss:
 
-```python continuation
+```{.python continuation}
 import json
 
 # save an existing configuration

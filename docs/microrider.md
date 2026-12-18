@@ -8,7 +8,7 @@ swappable **sensor speed plugin**.
 
 ## Quickstart
 
-```python notest
+```{.python notest}
 import turban.instruments.microrider.sensorspeedplugins as plugins
 from turban.instruments.microrider.api import MicroriderInstrument, MicroriderConfig
 from turban.process.shear.api import ShearConfig
@@ -97,7 +97,7 @@ the MicroRider itself. The slow-rate `U_EM` data are linearly interpolated onto 
 time grid. No constructor arguments are required; the MicroRider data are supplied
 automatically when `file_to_shear_level1` is called.
 
-```python notest
+```{.python notest}
 import turban.instruments.microrider.sensorspeedplugins as plugins
 from turban.instruments.microrider.api import MicroriderInstrument, MicroriderConfig
 
@@ -113,7 +113,7 @@ instrument.set_sensor_speed_plugin(plugin)
 Accepts a user-supplied time and speed array. Useful when sensor speed has been computed
 externally (e.g. from a navigation system or DVL) and is available as numpy arrays.
 
-```python notest
+```{.python notest}
 import turban.instruments.microrider.sensorspeedplugins as plugins
 from turban.instruments.microrider.api import MicroriderInstrument, MicroriderConfig
 
@@ -136,7 +136,7 @@ Speed is linearly interpolated onto the fast time grid when `get_sensor_speed` i
 Reads time and speed from a plain text file with two columns (time in s, speed in m/s),
 one row per sample. Internally uses `SensorSpeedLookupTable`.
 
-```python notest
+```{.python notest}
 import turban.instruments.microrider.sensorspeedplugins as plugins
 from turban.instruments.microrider.api import MicroriderInstrument, MicroriderConfig
 
@@ -204,7 +204,7 @@ example, the class above saved in `my_plugins.py` is registered as
 class name (e.g. `"SensorSpeedConstant"`). `plugin_name` returns the registered name
 of a plugin class:
 
-```python notest
+```{.python notest}
 from turban.instruments.microrider.sensorspeedplugins import plugin_name
 
 plugin_name(SensorSpeedMyCustom)  # "my_plugins:SensorSpeedMyCustom"
@@ -258,7 +258,7 @@ When these are set, `MicroriderInstrument` instantiates the plugin automatically
 construction time and no explicit call to `set_sensor_speed_plugin` is needed. An
 unknown or unimportable plugin name raises `PluginError`.
 
-```python notest
+```{.python notest}
 from turban.instruments.microrider.api import MicroriderInstrument, MicroriderConfig
 from turban.process.shear.api import ShearConfig
 
