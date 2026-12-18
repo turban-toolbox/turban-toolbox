@@ -8,10 +8,11 @@ swappable **sensor speed plugin**.
 
 ## Quickstart
 
-```{.python notest}
+```python
 import turban.instruments.microrider.sensorspeedplugins as plugins
 from turban.instruments.microrider.api import MicroriderInstrument, MicroriderConfig
 from turban.process.shear.api import ShearConfig
+from turban.utils.filepaths import microrider_data_0413_fpath
 
 # Processing configuration
 cfg = ShearConfig(
@@ -42,7 +43,7 @@ instrument = MicroriderInstrument(cfg=microrider_config)
 instrument.set_sensor_speed_plugin(plugins.SensorSpeedConstant(constant_speed=0.6))
 
 # Convert the .p file to ShearLevel1
-level1 = instrument.file_to_shear_level1("path/to/data.p", cfg=cfg)
+level1 = instrument.file_to_shear_level1(microrider_data_0413_fpath, cfg=cfg)
 ```
 
 `level1` is a `ShearLevel1` instance containing:
@@ -97,7 +98,7 @@ the MicroRider itself. The slow-rate `U_EM` data are linearly interpolated onto 
 time grid. No constructor arguments are required; the MicroRider data are supplied
 automatically when `file_to_shear_level1` is called.
 
-```{.python notest}
+```python
 import turban.instruments.microrider.sensorspeedplugins as plugins
 from turban.instruments.microrider.api import MicroriderInstrument, MicroriderConfig
 
@@ -113,12 +114,17 @@ instrument.set_sensor_speed_plugin(plugin)
 Accepts a user-supplied time and speed array. Useful when sensor speed has been computed
 externally (e.g. from a navigation system or DVL) and is available as numpy arrays.
 
-```{.python notest}
+```python
+import numpy as np
 import turban.instruments.microrider.sensorspeedplugins as plugins
 from turban.instruments.microrider.api import MicroriderInstrument, MicroriderConfig
 
 cfg = MicroriderConfig()
 instrument = MicroriderInstrument(cfg)
+
+# time in s (same time base as the .p file) and speed in m/s
+time_array = np.linspace(0.0, 100.0, 101)
+speed_array = np.full_like(time_array, 0.6)
 
 plugin = plugins.SensorSpeedLookupTable()
 plugin.from_timeseries(t=time_array, U=speed_array)
@@ -167,7 +173,7 @@ The file format expected by `numpy.loadtxt`:
 
 Subclass `SensorSpeedABC` and implement `get_sensor_speed`:
 
-```python 
+```python
 import numpy as np
 from jaxtyping import Float
 from turban.instruments.microrider.sensorspeedplugins import SensorSpeedABC, register_plugin
@@ -204,7 +210,7 @@ example, the class above saved in `my_plugins.py` is registered as
 class name (e.g. `"SensorSpeedConstant"`). `plugin_name` returns the registered name
 of a plugin class:
 
-```{.python notest}
+```{.python continuation}
 from turban.instruments.microrider.sensorspeedplugins import plugin_name
 
 plugin_name(SensorSpeedMyCustom)  # "my_plugins:SensorSpeedMyCustom"
@@ -219,7 +225,7 @@ from the setup string embedded in the `.p` file. You can override individual par
 passing a list of dictionaries, each with the channel `name`, in
 `MicroriderConfig.channel_cfgs`:
 
-```python 
+```python
 from turban.instruments.microrider.api import MicroriderInstrument, MicroriderConfig
 
 microrider_config = MicroriderConfig(
@@ -258,9 +264,10 @@ When these are set, `MicroriderInstrument` instantiates the plugin automatically
 construction time and no explicit call to `set_sensor_speed_plugin` is needed. An
 unknown or unimportable plugin name raises `PluginError`.
 
-```{.python notest}
+```python
 from turban.instruments.microrider.api import MicroriderInstrument, MicroriderConfig
 from turban.process.shear.api import ShearConfig
+from turban.utils.filepaths import microrider_data_0413_fpath
 
 # Microrider configuration
 microrider_config = MicroriderConfig(
@@ -291,7 +298,7 @@ cfg = ShearConfig(
 
 instrument = MicroriderInstrument(cfg=microrider_config)
 # No further call to set_sensor_speed_plugin needed.
-level1 = instrument.file_to_shear_level1("path/to/data.p", cfg=cfg) # doctest: +SKIP
+level1 = instrument.file_to_shear_level1(microrider_data_0413_fpath, cfg=cfg)
 ```
 
 Calling `set_sensor_speed_plugin` after construction always works and overrides any
