@@ -193,7 +193,7 @@ microrider_data_directory = filepaths.add("data/instruments/microrider")
 filepaths.add("data/instruments/microrider/DAT_058.mat")
 filepaths.add("data/instruments/microrider/DAT_058.P")
 filepaths.add("data/instruments/microrider/data_0413.mat")
-filepaths.add("data/instruments/microrider/data_0413.p")
+microrider_data_0413_fpath = filepaths.add("data/instruments/microrider/data_0413.p")
 filepaths.add("data/instruments/microrider/setupstring_0413.txt")
 filepaths.add("data/instruments/microrider/setupstring_058.txt")
 

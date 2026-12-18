@@ -38,7 +38,7 @@ CI runs two environments on every push and pull request:
 
 Python 3.12 is the minimum supported version (`requires-python = ">=3.12"`), enforced by the use of PEP 695 syntax for generic classes (e.g. `class Level2[L: Level1](...)` in `turban/process/generic/api.py`).
 
-Both environments run `pytest tests/ docs/`, i.e. the code blocks in the documentation are tested as well (via `pytest-markdown-docs`). Add `notest` to the info string of a code fence that cannot run in CI (e.g. `python notest`), and `continuation` to one that continues the previous block.
+Both environments run `pytest tests/ docs/`, i.e. the code blocks in the documentation are tested as well (via `pytest-markdown-docs`). Mark a code fence that cannot run in CI with `{.python notest}`, and one that continues the previous block with `{.python continuation}`.
 
 Coverage reports are uploaded to Codecov from the 3.14 run only.
 
@@ -91,7 +91,7 @@ configuration, which is accessible through the LoggerManager.
 
 Typical use of a logger is to inject feedback information in the code,
 for example
-```python continuation
+```{.python continuation}
 logger.debug("This is a debug message.")
 logger.info(f"3 files have been read...")
 logger.warning("This is a warning")

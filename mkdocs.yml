@@ -7,6 +7,7 @@ theme:
   name: material
   features:
     - navigation.tabs
+    - navigation.indexes
     - content.code.copy
     - content.code.annotate
 
@@ -32,6 +33,7 @@ nav:
       - Infrastructure and shear processing: manual.md
       - Microtemperature processing: utemp.md
   - Instruments:
+      - instruments.md
       - MSS: mss.md
       - MicroRider: microrider.md
   - Developers:
