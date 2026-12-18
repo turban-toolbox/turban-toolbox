@@ -264,4 +264,3 @@ def deconvolve_mss_ntchp(
     zi = lfiltic(b, a, x[:1], x_emph[:1])  # initial conditions
     x_d, _ = lfilter(b, a, x_emph, zi=zi)  # deconvoluted
     return x_d
-

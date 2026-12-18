@@ -48,14 +48,14 @@ class SensorSpeedABC(ABC):
         self.microstructure_raw_data = microstructure_raw_data
 
 
-
 # Registry: name -> (plugin class, names of its constructor parameters)
 _SENSOR_SPEED_PLUGIN_REGISTRY: dict[str, tuple[type[SensorSpeedABC], list[str]]] = {}
+
 
 # Decorator to register plugins.
 def register_plugin(cls: type[SensorSpeedABC]) -> type[SensorSpeedABC]:
     """Class decorator that registers a sensor speed plugin.
-    
+
     Parameters
     ----------
     cls : type[SensorSpeedABC]
@@ -82,7 +82,6 @@ def register_plugin(cls: type[SensorSpeedABC]) -> type[SensorSpeedABC]:
     return cls
 
 
-
 def plugin_name(cls: type[SensorSpeedABC]) -> str:
     """Return the name under which a sensor speed plugin class is registered.
 
@@ -101,6 +100,7 @@ def plugin_name(cls: type[SensorSpeedABC]) -> str:
         return cls.__name__
     return f"{cls.__module__}:{cls.__name__}"
 
+
 def handle_custom_plugins(name: str) -> None:
     if name.count(":") == 0:
         return
@@ -115,6 +115,7 @@ def handle_custom_plugins(name: str) -> None:
             mesg = f"A plugin name is required. ({name})"
         else:
             import importlib
+
             try:
                 importlib.import_module(module_name)
             except ImportError as e:
@@ -124,7 +125,7 @@ def handle_custom_plugins(name: str) -> None:
     if mesg:
         logger.error(mesg)
         raise PluginError(mesg)
-    
+
 
 def _lookup_plugin(
     name: str,

@@ -540,11 +540,11 @@ class MssDeviceConfig(BaseModel):
         """
         raise NotImplementedError
 
-class MssThermistorElectronics(ThermistorElectronics):
-    """Calibration and electronics of one FP07 thermistor channel (pre-emphasised).
-    """
 
-    diff_gain: float = 1.5 # [s] pre-emphasis gain
+class MssThermistorElectronics(ThermistorElectronics):
+    """Calibration and electronics of one FP07 thermistor channel (pre-emphasised)."""
+
+    diff_gain: float = 1.5  # [s] pre-emphasis gain
 
     # # TODO add the following matlab code to MssThermistorElectronics, mark as draft
     # However might not apply to every MSS?

@@ -13,7 +13,8 @@ logger = logger_manager.get_logger(__name__)
 
 DATA_DOWNLOAD_LINK = "https://share.hereon.de/index.php/s/D89zzgAbdLcCc7m/download"
 ARCHIVE_NAME = "Turban"  # Top level directory name of the link
-TURBAN_AUTO_DOWNLOAD_TEST_FILES = 'TURBAN_AUTO_DOWNLOAD_TEST_FILES'
+TURBAN_AUTO_DOWNLOAD_TEST_FILES = "TURBAN_AUTO_DOWNLOAD_TEST_FILES"
+
 
 def copytree(src, dst, *, overwrite=True):
     src = Path(src)
@@ -50,7 +51,7 @@ class FilePaths:
         self.top_level: Path = Path(__file__).resolve().parent.parent.parent
         self.url: str = ""
         self._is_data_downloaded = False
-        
+
     def add(self, path: str | Path) -> str:
         """Adds given string or Path object to the registry.
 
@@ -67,15 +68,19 @@ class FilePaths:
         return str(file_path)
 
     def auto_download_data_if_necessary(self) -> None:
-        '''Download files if one or more data are missing, if and only if, the environment
-           variable TURBAN_AUTO_DOWNLOAD_TEST_FILES is set to 1.
-        '''
+        """Download files if one or more data are missing, if and only if, the environment
+        variable TURBAN_AUTO_DOWNLOAD_TEST_FILES is set to 1.
+        """
         flag = os.getenv(TURBAN_AUTO_DOWNLOAD_TEST_FILES)
-        if not flag is None and flag.strip()=='1':
-            logger.info(f"Environment variable TURBAN_AUTO_DOWNLOAD_TEST_FILES is set. Checking need for download.")
+        if not flag is None and flag.strip() == "1":
+            logger.info(
+                f"Environment variable TURBAN_AUTO_DOWNLOAD_TEST_FILES is set. Checking need for download."
+            )
             self.download_data_if_necessary()
         else:
-            logger.info(f"Environment variable TURBAN_AUTO_DOWNLOAD_TEST_FILES is not set. Not downloading automatically.")
+            logger.info(
+                f"Environment variable TURBAN_AUTO_DOWNLOAD_TEST_FILES is not set. Not downloading automatically."
+            )
 
     def is_download_required(self) -> bool:
         download_required = False
@@ -102,8 +107,10 @@ class FilePaths:
             return
         if self.is_download_required():
             self.download_data()
-            self._is_data_downloaded = True # if downloaded this session, we will not do so again.
-            
+            self._is_data_downloaded = (
+                True  # if downloaded this session, we will not do so again.
+            )
+
     def download_data(self) -> None:
         """Downloads test and benchmark data files from external server"""
         logger.info("Downloading...")
@@ -115,7 +122,7 @@ class FilePaths:
             self.safe_extract_zip(zip_file, dest_dir)
             copytree(dest_dir / ARCHIVE_NAME, self.top_level)
         logger.info("Download completed.")
-        
+
     def download_as_zip(self, url: str, dest_dir: str | Path, timeout: int = 30) -> str:
         """Download URL and write as a zip file
 
@@ -199,4 +206,3 @@ filepaths.add("data/instruments/microrider/setupstring_058.txt")
 
 # imported as module: checks TURBAN_AUTO_DOWNLOAD_TEST_FILES environment variable to be set before downloading
 filepaths.auto_download_data_if_necessary()
-    

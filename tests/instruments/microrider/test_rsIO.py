@@ -44,6 +44,7 @@ def download_and_extract_zip(url, output_filename, extract_path):
     except zipfile.BadZipFile:
         print("Error: Invalid zip file")
 
+
 def load_odas_reference_data(mat_path):
     # ODAS reference output
     mdata = loadmat(
@@ -54,6 +55,7 @@ def load_odas_reference_data(mat_path):
         simplify_cells=True,
     )
     return mdata
+
 
 def test_presence_of_test_data():
     fns = os.listdir(datadir)
@@ -125,7 +127,9 @@ def corrupted_0413(tmp_path):
         content = fp.read()
     # Record 0 is the setup string, followed by the data records.
     first_data_record = rsIO.HeaderEnum.HeaderSize + header_data.setupfile_size
-    record_size = rsIO.HeaderEnum.HeaderSize + header_data.data_size * rsIO.HeaderEnum.WordSize
+    record_size = (
+        rsIO.HeaderEnum.HeaderSize + header_data.data_size * rsIO.HeaderEnum.WordSize
+    )
 
     def write(modify):
         path = tmp_path / "corrupted.p"
@@ -215,9 +219,9 @@ def microrider_data(request):
     return dict(
         microrider_config=microrider_config,
         full_path=full_path,
-        header_info = header_info,
-        header_data = header_data,
-        mdata = mdata
+        header_info=header_info,
+        header_data=header_data,
+        mdata=mdata,
     )
 
 
@@ -229,6 +233,7 @@ def parse_datetime_string(s, separator):
         value = ""
     return value
 
+
 @pytest.mark.parametrize("microrider_data", ["058", "0413"], indirect=True)
 def test_microriderdata_header(microrider_data):
     microrider_config = microrider_data["microrider_config"]
@@ -238,16 +243,14 @@ def test_microriderdata_header(microrider_data):
         np.abs(header_info.t_fast.max() - mdata["t_fast"].max()) < 0.01
     )  # matlab/octave only stores 2 decimal positions
     assert len(header_info.t_fast) == len(mdata["t_fast"])
-    assert np.abs(header_info.t_slow.max() - mdata["t_slow"].max() ) < 0.01
+    assert np.abs(header_info.t_slow.max() - mdata["t_slow"].max()) < 0.01
     assert len(header_info.t_slow) == len(mdata["t_slow"])
-    assert (parse_datetime_string(header_info.time, ":") == parse_datetime_string(mdata["time"], ":")
-            and 
-            parse_datetime_string(mdata["time"], ":")
-            )
-    assert (parse_datetime_string(header_info.date, "-") == parse_datetime_string(mdata["date"], "-")
-            and 
-            parse_datetime_string(mdata["date"], "-")
-            )
+    assert parse_datetime_string(header_info.time, ":") == parse_datetime_string(
+        mdata["time"], ":"
+    ) and parse_datetime_string(mdata["time"], ":")
+    assert parse_datetime_string(header_info.date, "-") == parse_datetime_string(
+        mdata["date"], "-"
+    ) and parse_datetime_string(mdata["date"], "-")
 
 
 @pytest.fixture
@@ -264,22 +267,40 @@ def microrider_channel_data(request):
     mdata = load_odas_reference_data(mfn)
     return (data, mdata)
 
+
 # ODAS stores the deconvolved channels on the fast time base under these names
 odas_names = dict(T1="T1_fast", T2="T2_fast", P="P_fast")
+
 
 @pytest.mark.parametrize("microrider_channel_data", ["058", "0413"], indirect=True)
 def test_channel_data(microrider_channel_data):
     data, mdata = microrider_channel_data
-    channels_to_test = ['T1', 'T2', 'P', 'Gnd', 'Ax', 'Ay', 'sh1', 'sh2', 'PV', 'V_Bat', 'Incl_Y', 'Incl_X', 'Incl_T', 'EMC_Cur', 'U_EM']
+    channels_to_test = [
+        "T1",
+        "T2",
+        "P",
+        "Gnd",
+        "Ax",
+        "Ay",
+        "sh1",
+        "sh2",
+        "PV",
+        "V_Bat",
+        "Incl_Y",
+        "Incl_X",
+        "Incl_T",
+        "EMC_Cur",
+        "U_EM",
+    ]
     # The DAT_058 reference was made with U_EM coefficients a=-24.4605, b=151.341,
     # where the setup string has a=-24.46052, b=151.3413 (diff up to 1.6e-6 m/s).
     for name in channels_to_test:
         v = data.data[name]
         v_ref = mdata[odas_names.get(name, name)]
         if name == "U_EM":
-            atol=2e-6 # see comment above.
+            atol = 2e-6  # see comment above.
         else:
-            atol=2e-12 # close to machine precision
+            atol = 2e-12  # close to machine precision
         assert v.shape == v_ref.shape, name
         assert np.allclose(v, v_ref, rtol=0, atol=atol), name
 
@@ -307,6 +328,3 @@ def test_user_channel_config_unknown_channel():
     fn = os.path.join(datadir, "DAT_058.P")
     with pytest.raises(ValueError, match="sh3"):
         rsIO.read_p_file(fn, channel_cfgs=[dict(name="sh3", sens=0.07)])
-    
-
-    

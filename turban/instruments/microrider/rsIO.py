@@ -494,7 +494,7 @@ class HeaderParser:
             byte_header.minute,
             byte_header.second,
             byte_header.millisecond * 1000,  # this field is for microseconds.
-            tzinfo=datetime.timezone.utc
+            tzinfo=datetime.timezone.utc,
         )
         timestamp = date.timestamp()
         datestr = date.strftime("%Y-%m-%d")

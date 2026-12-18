@@ -53,4 +53,3 @@ def test_netcdf_roundtrip_fp07_response(tmp_path, fp07_response):
     with xr.open_dataset(fpath) as ds_read:
         cfg_read = UTempConfig.from_xarray(ds_read)
     assert cfg_read == cfg
-

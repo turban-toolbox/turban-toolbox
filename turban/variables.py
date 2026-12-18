@@ -89,6 +89,7 @@ _vars = {
     "x/explanation": "Generic signal",
 }
 
+
 def _to_dict(vars):
     """Transform a flat dictionary into a nested variable-attribute structure.
 

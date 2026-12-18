@@ -127,14 +127,17 @@ def temperature_gradient_spectra(
         psi_f *= spectral_correction
 
     # fp07-corrected factor commong for psi_noise and psi_k:
-    to_waveno = 1 / (senspeeda[newaxis, :, newaxis] * get_fp07_response(
-        freq=freq,
-        senspeed=senspeeda,
-        tau0=tau0,
-        gamma=gamma,
-        npoles=npoles,
-        model=response_model,
-    )[newaxis])
+    to_waveno = 1 / (
+        senspeeda[newaxis, :, newaxis]
+        * get_fp07_response(
+            freq=freq,
+            senspeed=senspeeda,
+            tau0=tau0,
+            gamma=gamma,
+            npoles=npoles,
+            model=response_model,
+        )[newaxis]
+    )
     psi_k: Float[ndarray, "ntemp time_slow waveno"] = psi_f * to_waveno
 
     # noise of dT/dt is estimated in the frequency domain (where the electronics
@@ -216,7 +219,7 @@ def get_fp07_response(
         res = FP07_RESPONSE_MODELS[model]
         tau0, gamma, npoles = res.tau0, res.gamma, res.npoles
     else:
-        logger.info (f"Manually selected tau0: {tau0}, gamma: {gamma}, npoles {npoles}.")
+        logger.info(f"Manually selected tau0: {tau0}, gamma: {gamma}, npoles {npoles}.")
     tau = fp07_time_constant(senspeed, tau0, gamma)
     return (1 + (2 * np.pi * tau[:, newaxis] * freq[newaxis, :]) ** 2) ** (-npoles)
 

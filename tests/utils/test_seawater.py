@@ -60,4 +60,3 @@ def test_diffusivity_temp():
     assert kappa.shape == temp.shape
     assert np.all(np.diff(kappa) > 0)
     assert np.all((kappa > 1.3e-7) & (kappa < 1.6e-7))
-

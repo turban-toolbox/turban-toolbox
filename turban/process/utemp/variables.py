@@ -4,7 +4,7 @@ Variables specific to microtemperature processing, in addition to those in
 ``{varname/attribute: value}`` form of the nested ``VARIABLES_UTEMP``.
 """
 
-from turban.variables import _to_dict # this function can vanish anytime
+from turban.variables import _to_dict  # this function can vanish anytime
 
 _utemp_vars = {
     "eps_lower/explanation": "TKE dissipation rate at the lower bound of the 95% confidence interval of the Batchelor wavenumber",

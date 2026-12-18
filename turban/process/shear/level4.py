@@ -8,6 +8,7 @@ from turban.process.shear.util import model_spectrum
 from turban.utils.util import kolmogorov_length
 
 from turban.utils.logging import get_logger
+
 logger = get_logger(__name__)
 
 
@@ -282,7 +283,7 @@ def spectrum_integration(
     Float[ndarray, "nshear time"],
 ]:
     # 2nd estimate
-    (eps2, waveno_cutoff) = get_eps_second_estimate(
+    eps2, waveno_cutoff = get_eps_second_estimate(
         psi,
         waveno,
         eps1,

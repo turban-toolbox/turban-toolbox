@@ -5,7 +5,6 @@ from jaxtyping import Float, Bool, Int
 from numpy import ndarray
 from turban.utils.util import split_data, boolarr_to_sections
 
-
 data_and_bounds_type = list[
     tuple[
         tuple[
